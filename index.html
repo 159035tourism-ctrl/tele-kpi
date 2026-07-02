@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>テレアポ KPI トラッカー</title>
+<style>
+  :root{
+    --bg:#0f1216; --panel:#171b21; --panel2:#1e242c; --line:#2a323c;
+    --text:#e7ecf2; --muted:#94a3b8; --accent:#3b82f6; --accent2:#22c55e;
+    --warn:#f59e0b; --danger:#ef4444; --radius:14px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;
+    background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased}
+  header{display:flex;align-items:center;gap:16px;padding:14px 22px;border-bottom:1px solid var(--line);
+    position:sticky;top:0;background:rgba(15,18,22,.92);backdrop-filter:blur(8px);z-index:20}
+  header h1{font-size:17px;margin:0;font-weight:700;letter-spacing:.3px}
+  header .sub{color:var(--muted);font-size:12px}
+  nav{margin-left:auto;display:flex;gap:6px}
+  nav button{background:transparent;border:1px solid var(--line);color:var(--muted);
+    padding:8px 16px;border-radius:10px;cursor:pointer;font-size:14px;font-weight:600}
+  nav button.active{background:var(--accent);border-color:var(--accent);color:#fff}
+  main{max-width:1080px;margin:0 auto;padding:22px}
+  .view{display:none} .view.active{display:block}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:20px;margin-bottom:18px}
+  h2{font-size:15px;margin:0 0 14px;font-weight:700}
+  h3{font-size:13px;color:var(--muted);margin:0 0 10px;font-weight:600}
+
+  /* Round input */
+  .timerbar{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+  .timer{font-size:44px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:1px}
+  .timer.warn{color:var(--warn)} .timer.over{color:var(--danger)}
+  .btn{border:none;border-radius:10px;padding:11px 20px;font-size:14px;font-weight:700;cursor:pointer}
+  .btn.primary{background:var(--accent);color:#fff}
+  .btn.green{background:var(--accent2);color:#06210f}
+  .btn.ghost{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
+  .btn.danger{background:transparent;color:var(--danger);border:1px solid var(--danger)}
+  .btn:disabled{opacity:.4;cursor:not-allowed}
+
+  .counters{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-top:18px}
+  @media(max-width:820px){.counters{grid-template-columns:repeat(2,1fr)}}
+  .counter{background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius);
+    padding:16px 12px;text-align:center;user-select:none}
+  .counter .k{font-size:13px;color:var(--muted);font-weight:600;display:flex;justify-content:center;gap:6px;align-items:center}
+  .counter .key{font-size:10px;background:var(--line);color:var(--muted);border-radius:5px;padding:1px 6px}
+  .counter .v{font-size:40px;font-weight:800;margin:8px 0;font-variant-numeric:tabular-nums}
+  .counter .plus{width:100%;background:var(--accent);color:#fff;border:none;border-radius:10px;
+    padding:14px;font-size:22px;font-weight:800;cursor:pointer}
+  .counter .plus.g{background:var(--accent2);color:#06210f}
+  .counter .minus{background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:12px;margin-top:8px}
+  /* form entry */
+  .form-top{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+  .fld{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--muted);font-weight:600}
+  .fld input{background:var(--panel2);border:1px solid var(--line);border-radius:10px;color:var(--text);
+    padding:10px 12px;font-size:14px;font-family:inherit;color-scheme:dark}
+  .numgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+  @media(max-width:820px){.numgrid{grid-template-columns:repeat(2,1fr)}}
+  .numcell{background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius);padding:14px 12px;text-align:center}
+  .numcell .k{font-size:13px;color:var(--muted);font-weight:600;margin-bottom:8px}
+  .numcell input{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;
+    color:var(--text);padding:12px 6px;font-size:30px;font-weight:800;text-align:center;font-family:inherit;
+    font-variant-numeric:tabular-nums;-moz-appearance:textfield}
+  .numcell input:focus{outline:none;border-color:var(--accent)}
+  .numcell.appt input{color:var(--accent2)}
+  .live{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px}
+  .live .m{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px;text-align:center}
+  .live .m b{font-size:24px;display:block} .live .m span{font-size:11px;color:var(--muted)}
+
+  /* objections */
+  .tags{display:flex;flex-wrap:wrap;gap:10px}
+  .tag{background:var(--panel2);border:1px solid var(--line);border-radius:20px;padding:9px 14px;
+    cursor:pointer;font-size:13px;display:flex;gap:8px;align-items:center}
+  .tag .c{background:var(--danger);color:#fff;border-radius:12px;min-width:20px;text-align:center;
+    font-size:11px;font-weight:700;padding:1px 5px;display:none}
+  .tag.has .c{display:inline-block}
+  textarea{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:10px;
+    color:var(--text);padding:12px;font-size:14px;font-family:inherit;resize:vertical;min-height:90px}
+
+  /* dashboard */
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+  @media(max-width:820px){.kpis{grid-template-columns:repeat(2,1fr)}}
+  .kpi{background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+  .kpi .l{font-size:12px;color:var(--muted)} .kpi .n{font-size:30px;font-weight:800;margin-top:4px}
+  .kpi .n small{font-size:14px;color:var(--muted);font-weight:600}
+  .seg{display:inline-flex;background:var(--panel2);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .seg button{background:transparent;border:none;color:var(--muted);padding:7px 16px;cursor:pointer;font-size:13px;font-weight:600}
+  .seg button.active{background:var(--accent);color:#fff}
+
+  .funnel{display:flex;flex-direction:column;gap:8px}
+  .frow{display:flex;align-items:center;gap:12px}
+  .frow .lab{width:110px;font-size:13px;color:var(--muted);flex-shrink:0}
+  .frow .bar{height:34px;border-radius:8px;background:var(--accent);display:flex;align-items:center;
+    padding:0 12px;color:#fff;font-weight:700;font-size:14px;min-width:44px;transition:width .4s}
+  .frow .rate{font-size:12px;color:var(--accent2);width:80px;flex-shrink:0}
+
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:right;padding:9px 10px;border-bottom:1px solid var(--line)}
+  th:first-child,td:first-child{text-align:left}
+  th{color:var(--muted);font-weight:600;font-size:12px}
+  .heat{display:grid;grid-template-columns:60px repeat(12,1fr);gap:3px;font-size:11px}
+  .heat .hc{aspect-ratio:1;border-radius:5px;display:flex;align-items:center;justify-content:center;
+    font-size:10px;color:#fff;font-weight:700}
+  .heat .hlab{color:var(--muted);display:flex;align-items:center;font-size:11px}
+  .rowbtn{background:var(--panel2);border:1px solid var(--line);color:var(--muted);border-radius:7px;
+    padding:4px 9px;cursor:pointer;font-size:13px;margin-left:4px}
+  .rowbtn:hover{border-color:var(--accent);color:var(--text)}
+  .empty{color:var(--muted);text-align:center;padding:30px;font-size:14px}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+  .hint{color:var(--muted);font-size:12px;line-height:1.7}
+  .insight{background:linear-gradient(135deg,#1e293b,#172032);border:1px solid var(--line);
+    border-radius:12px;padding:14px 16px;font-size:14px;line-height:1.7;margin-top:14px}
+  .insight b{color:var(--accent2)}
+  /* audio analysis */
+  .aresult .blk{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:12px}
+  .aresult .blk h4{margin:0 0 8px;font-size:13px;color:var(--accent)}
+  .aresult ul{margin:0;padding-left:20px;line-height:1.8;font-size:14px}
+  .ratio{display:flex;height:26px;border-radius:8px;overflow:hidden;font-size:12px;font-weight:700}
+  .ratio .self{background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center}
+  .ratio .other{background:#475569;color:#fff;display:flex;align-items:center;justify-content:center}
+  .badge{display:inline-block;padding:3px 12px;border-radius:20px;font-size:13px;font-weight:700}
+  .badge.win{background:var(--accent2);color:#06210f} .badge.lose{background:var(--danger);color:#fff}
+  .badge.unk{background:var(--line);color:var(--muted)}
+  .objrow{border-bottom:1px solid var(--line);padding:8px 0;font-size:14px;line-height:1.7}
+  .objrow .q{color:var(--muted)} .objrow .eff-y{color:var(--accent2);font-weight:700} .objrow .eff-n{color:var(--danger);font-weight:700}
+  .transcript{max-height:340px;overflow-y:auto;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px}
+  .tline{margin-bottom:8px;font-size:13px;line-height:1.6}
+  .tline .sp{display:inline-block;min-width:44px;font-weight:700;font-size:11px;padding:1px 8px;border-radius:6px;margin-right:8px}
+  .tline .sp.self{background:var(--accent);color:#fff} .tline .sp.other{background:#475569;color:#fff}
+  .alistrow{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+  .alistrow .win-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+  .spinner{display:inline-block;width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--accent);
+    border-radius:50%;animation:spin .8s linear infinite;vertical-align:middle;margin-right:8px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>📞 テレアポ KPI トラッカー</h1>
+  <span class="sub" id="todayLabel"></span>
+  <nav>
+    <button data-view="round" class="active">ラウンド入力</button>
+    <button data-view="dash">ダッシュボード</button>
+    <button data-view="audio">トーク分析</button>
+    <button data-view="data">データ</button>
+  </nav>
+</header>
+<main>
+
+<!-- ============ ROUND VIEW ============ -->
+<section class="view active" id="view-round">
+  <div class="card">
+    <h2 id="formTitle">ラウンド記録</h2>
+    <p class="hint">コールツールで確認した数字を、ラウンド終了ごとにまとめて入力します。</p>
+    <div class="form-top">
+      <label class="fld">記録日時<input type="datetime-local" id="fDate"></label>
+      <label class="fld">ラウンド(任意)<input type="text" id="fRound" placeholder="例)本日3本目 / 午前"></label>
+    </div>
+    <div class="numgrid" id="numgrid"></div>
+    <div class="live" id="liveRates"></div>
+  </div>
+
+  <div class="card" id="objCard">
+    <h2>アウト / 切り返しメモ</h2>
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <h3 style="margin:0">断られた理由をタップで記録(タップするたび+1)</h3>
+      <button class="btn ghost" id="objClear" style="padding:5px 12px;font-size:12px">クリア</button>
+    </div>
+    <div class="tags" id="objTags" style="margin-top:10px"></div>
+    <div style="margin-top:16px">
+      <h3>自由メモ(効いた切り返し・気づき)</h3>
+      <textarea id="memo" placeholder="例)「価格が高い」に対し “費用対効果を数字で” と返したらアポ獲得。&#10;例)夕方の担当者は在席率高い。"></textarea>
+    </div>
+  </div>
+
+  <div class="card" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+    <button class="btn green" id="saveRoundBtn" style="font-size:15px;padding:13px 28px">＋ このラウンドを保存</button>
+    <button class="btn ghost" id="cancelEditBtn" style="display:none">編集をやめる</button>
+    <span class="hint" id="saveStatus"></span>
+  </div>
+</section>
+
+<!-- ============ DASHBOARD VIEW ============ -->
+<section class="view" id="view-dash">
+  <div class="toolbar">
+    <div class="seg" id="periodSeg">
+      <button data-p="today" class="active">今日</button>
+      <button data-p="week">今週</button>
+      <button data-p="month">今月</button>
+      <button data-p="all">全期間</button>
+    </div>
+    <span class="hint" id="periodInfo"></span>
+  </div>
+
+  <div class="card">
+    <h2>サマリー</h2>
+    <div class="kpis" id="kpis"></div>
+    <div class="insight" id="insight"></div>
+  </div>
+
+  <div class="card">
+    <h2>ファネル(転換率)</h2>
+    <div class="funnel" id="funnel"></div>
+  </div>
+
+  <div class="card">
+    <h2>時間帯別アポ率ヒートマップ</h2>
+    <h3>自分のゴールデンタイムを見つける(色が濃い=アポ率が高い時間帯)</h3>
+    <div class="heat" id="heat"></div>
+    <div class="hint" style="margin-top:10px">セル内の数字=アポ率(%)。データのある時間帯のみ色付き。</div>
+  </div>
+
+  <div class="card">
+    <h2>ラウンド履歴</h2>
+    <div id="roundTable"></div>
+  </div>
+</section>
+
+<!-- ============ AUDIO/TALK VIEW ============ -->
+<section class="view" id="view-audio">
+  <div class="card">
+    <h2>🗣 トーク分析(Claudeで分析 → 取り込み)</h2>
+    <p class="hint" style="line-height:1.9">
+      <b>①</b> 通話の文字起こしを Claude との会話に貼り、「分析して」と伝える<br>
+      <b>②</b> Claude が返す<b>分析JSON</b>をコピー<br>
+      <b>③</b> 下の欄に貼り付けて「取り込む」→ 結果表示＋統計に自動反映(APIキー不要)</p>
+  </div>
+
+  <div class="card">
+    <h2>分析結果(JSON)を取り込む</h2>
+    <textarea id="importIn" style="min-height:150px;font-family:ui-monospace,monospace;font-size:13px" placeholder='Claudeが返した {\"label\":..., \"appointment_result\":..., \"objections\":[...] } を貼り付け。複数まとめて [ {...}, {...} ] でも可。'></textarea>
+    <div style="margin-top:14px">
+      <button class="btn green" id="importBtn" style="font-size:15px;padding:13px 28px">⬇ 取り込む</button>
+      <span class="hint" id="importStatus" style="margin-left:12px"></span>
+    </div>
+  </div>
+
+  <div class="card" id="resultCard" style="display:none">
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px">
+      <h2 style="margin:0">最新の分析結果</h2>
+      <button class="btn ghost" id="toRoundMemo" style="padding:6px 14px;font-size:12px">改善点をラウンド入力のメモへ転記</button>
+    </div>
+    <div id="analysisOut"></div>
+  </div>
+
+  <div class="card">
+    <h2>📊 統計・傾向(全分析の横断集計)</h2>
+    <div id="statsOut"></div>
+  </div>
+
+  <div class="card">
+    <h2>分析ライブラリ</h2>
+    <div id="audioList"></div>
+  </div>
+</section>
+
+<!-- ============ DATA VIEW ============ -->
+<section class="view" id="view-data">
+  <div class="card">
+    <h2>データ管理</h2>
+    <p class="hint">記録はこのブラウザ内(このPC)に自動保存されます。バックアップや別PCへの移行に使ってください。</p>
+    <div class="toolbar" style="margin-top:8px">
+      <button class="btn ghost" id="exportJson">JSONバックアップ書き出し</button>
+      <button class="btn ghost" id="exportCsv">CSV書き出し(Excel用)</button>
+      <label class="btn ghost" style="cursor:pointer">JSON読み込み<input type="file" id="importJson" accept=".json" hidden></label>
+      <button class="btn danger" id="clearAll">全データ削除</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2>アウトのタグ項目を編集</h2>
+    <p class="hint">よく出るアウトに合わせてカスタマイズできます(カンマ区切り)。</p>
+    <textarea id="tagEditor" style="min-height:60px"></textarea>
+    <div style="margin-top:10px"><button class="btn primary" id="saveTags">タグを保存</button></div>
+  </div>
+</section>
+
+</main>
+<script>
+/* ============ storage ============ */
+const LS_ROUNDS='tk_rounds', LS_TAGS='tk_tags';
+const DEFAULT_TAGS=['今忙しい','間に合ってる','決裁権なし','価格が高い','必要性なし','担当不在','検討したい','その他'];
+const METRICS=[
+  {id:'calls',label:'コール',color:''},
+  {id:'hits',label:'担当ヒット',color:''},
+  {id:'close',label:'クロージング',color:''},
+  {id:'appt',label:'アポ',color:'g'},
+];
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const save=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+let rounds=load(LS_ROUNDS,[]);
+let tags=load(LS_TAGS,DEFAULT_TAGS);
+
+/* ============ round entry (form) ============ */
+let objDraft={};      // {tag:count}
+let editingId=null;   // id when editing an existing round
+
+function localDT(d){ // Date -> value for datetime-local
+  const p=n=>String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function renderNumGrid(){
+  const el=document.getElementById('numgrid'); el.innerHTML='';
+  METRICS.forEach(m=>{
+    const d=document.createElement('div'); d.className='numcell'+(m.id==='appt'?' appt':'');
+    d.innerHTML=`<div class="k">${m.label}</div>
+      <input type="number" min="0" inputmode="numeric" id="in-${m.id}" value="0">`;
+    el.appendChild(d);
+  });
+}
+function readForm(){
+  const g=id=>Math.max(0,parseInt(document.getElementById('in-'+id).value||'0',10)||0);
+  return {calls:g('calls'),hits:g('hits'),close:g('close'),appt:g('appt')};
+}
+function renderLive(){
+  const el=document.getElementById('liveRates');
+  const r=readForm();
+  const pct=(a,b)=>b>0?Math.round(a/b*100):0;
+  el.innerHTML=`
+   <div class="m"><b>${pct(r.hits,r.calls)}%</b><span>担当接触率(担当ヒット÷コール)</span></div>
+   <div class="m"><b>${pct(r.close,r.hits)}%</b><span>クロージング率(クローズ÷担当ヒット)</span></div>
+   <div class="m"><b>${pct(r.appt,r.close)}%</b><span>アポ化率(アポ÷クローズ)</span></div>`;
+}
+function renderObjTags(){
+  const el=document.getElementById('objTags'); el.innerHTML='';
+  tags.forEach(t=>{
+    const c=objDraft[t]||0;
+    const d=document.createElement('div');
+    d.className='tag'+(c>0?' has':''); d.dataset.tag=t;
+    d.innerHTML=`${t} <span class="c">${c}</span>`;
+    el.appendChild(d);
+  });
+}
+function resetForm(){
+  editingId=null; objDraft={};
+  METRICS.forEach(m=>{const e=document.getElementById('in-'+m.id); if(e)e.value=0;});
+  document.getElementById('fDate').value=localDT(new Date());
+  document.getElementById('fRound').value='';
+  document.getElementById('memo').value='';
+  document.getElementById('formTitle').textContent='ラウンド記録';
+  document.getElementById('saveRoundBtn').textContent='＋ このラウンドを保存';
+  document.getElementById('cancelEditBtn').style.display='none';
+  renderObjTags(); renderLive();
+}
+function saveRound(){
+  const f=readForm();
+  if(f.calls===0 && f.appt===0){ if(!confirm('コールもアポも0のようです。保存しますか?'))return; }
+  const dtVal=document.getElementById('fDate').value;
+  const d=dtVal?new Date(dtVal):new Date();
+  const rec={
+    id: editingId||Date.now(),
+    date:d.toISOString(), hour:d.getHours(),
+    round:document.getElementById('fRound').value.trim(),
+    calls:f.calls,hits:f.hits,close:f.close,appt:f.appt,
+    obj:{...objDraft}, memo:document.getElementById('memo').value.trim()
+  };
+  if(editingId){const i=rounds.findIndex(r=>r.id===editingId); if(i>=0)rounds[i]=rec;}
+  else rounds.push(rec);
+  save(LS_ROUNDS,rounds);
+  const p=(a,b)=>b>0?Math.round(a/b*100):0;
+  document.getElementById('saveStatus').innerHTML=
+    `<b style="color:var(--accent2)">保存しました</b> ｜ コール${rec.calls} 担当ヒット${rec.hits} アポ${rec.appt} ・ 接触率${p(rec.hits,rec.calls)}% アポ化率${p(rec.appt,rec.close)}%`;
+  resetForm();
+  renderDash();
+}
+function editRound(id){
+  const r=rounds.find(x=>x.id===id); if(!r)return;
+  editingId=id; objDraft={...(r.obj||{})};
+  document.getElementById('fDate').value=localDT(new Date(r.date));
+  document.getElementById('fRound').value=r.round||'';
+  METRICS.forEach(m=>{document.getElementById('in-'+m.id).value=r[m.id]||0;});
+  document.getElementById('memo').value=r.memo||'';
+  document.getElementById('formTitle').textContent='ラウンドを編集';
+  document.getElementById('saveRoundBtn').textContent='✓ 変更を保存';
+  document.getElementById('cancelEditBtn').style.display='inline-block';
+  renderObjTags(); renderLive();
+  document.querySelector('nav button[data-view="round"]').click();
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function deleteRound(id){
+  if(!confirm('このラウンドを削除しますか?'))return;
+  rounds=rounds.filter(r=>r.id!==id); save(LS_ROUNDS,rounds);
+  if(editingId===id)resetForm();
+  renderDash();
+}
+
+document.getElementById('numgrid').addEventListener('input',renderLive);
+document.getElementById('objTags').addEventListener('click',e=>{
+  const t=e.target.closest('.tag'); if(!t)return;
+  const k=t.dataset.tag; objDraft[k]=(objDraft[k]||0)+1; renderObjTags();
+});
+document.getElementById('objClear').onclick=()=>{objDraft={};renderObjTags();};
+document.getElementById('saveRoundBtn').onclick=saveRound;
+document.getElementById('cancelEditBtn').onclick=resetForm;
+
+/* ============ dashboard ============ */
+let period='today';
+function inPeriod(r){
+  const d=new Date(r.date), now=new Date();
+  if(period==='all')return true;
+  if(period==='today')return d.toDateString()===now.toDateString();
+  if(period==='month')return d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth();
+  if(period==='week'){const day=(now.getDay()+6)%7;const mon=new Date(now);mon.setDate(now.getDate()-day);mon.setHours(0,0,0,0);return d>=mon;}
+}
+function sum(arr,k){return arr.reduce((a,b)=>a+(b[k]||0),0);}
+function renderDash(){
+  const rs=rounds.filter(inPeriod);
+  const c=sum(rs,'calls'),h=sum(rs,'hits'),cl=sum(rs,'close'),a=sum(rs,'appt');
+  const p=(x,y)=>y>0?Math.round(x/y*100):0;
+  document.getElementById('periodInfo').textContent=`ラウンド数 ${rs.length}`;
+  document.getElementById('kpis').innerHTML=`
+    <div class="kpi"><div class="l">コール総数</div><div class="n">${c}</div></div>
+    <div class="kpi"><div class="l">担当ヒット</div><div class="n">${h} <small>${p(h,c)}%</small></div></div>
+    <div class="kpi"><div class="l">クロージング</div><div class="n">${cl} <small>${p(cl,h)}%</small></div></div>
+    <div class="kpi"><div class="l">アポ獲得</div><div class="n" style="color:var(--accent2)">${a} <small>${p(a,c)}%</small></div></div>`;
+
+  // funnel
+  const steps=[['コール',c,null],['担当ヒット',h,p(h,c)],['クロージング',cl,p(cl,h)],['アポ',a,p(a,cl)]];
+  const max=Math.max(c,1);
+  document.getElementById('funnel').innerHTML=steps.map(s=>`
+    <div class="frow"><div class="lab">${s[0]}</div>
+    <div class="bar" style="width:${Math.max(s[1]/max*100,4)}%">${s[1]}</div>
+    <div class="rate">${s[2]!==null?'→ '+s[2]+'%':''}</div></div>`).join('');
+
+  // insight
+  renderInsight(rs,c,h,cl,a);
+  // heatmap (always all-period for pattern)
+  renderHeat();
+  // table
+  renderTable(rs);
+}
+function renderInsight(rs,c,h,cl,a){
+  const el=document.getElementById('insight');
+  if(rs.length===0){el.innerHTML='この期間の記録はまだありません。ラウンドを記録すると、ここに気づきが表示されます。';return;}
+  const p=(x,y)=>y>0?Math.round(x/y*100):0;
+  let msg=[];
+  const contact=p(h,c), apptClose=p(a,cl);
+  if(contact<30&&c>0)msg.push('担当接触率が低めです。<b>受付突破のトーク</b>や架電リスト・時間帯の見直しが効きそうです。');
+  else if(contact>0)msg.push(`担当接触率は <b>${contact}%</b>。`);
+  if(cl>0&&apptClose<40)msg.push('担当には当たれているのに<b>アポ化が弱い</b>=クロージングの詰めが伸びしろです。');
+  else if(a>0)msg.push(`アポ化率 <b>${apptClose}%</b> は好調です。`);
+  // top objection
+  const objAll={}; rs.forEach(r=>Object.entries(r.obj||{}).forEach(([k,v])=>objAll[k]=(objAll[k]||0)+v));
+  const top=Object.entries(objAll).sort((x,y)=>y[1]-x[1])[0];
+  if(top)msg.push(`一番多いアウトは「<b>${top[0]}</b>」(${top[1]}件)。この切り返しを磨くと成果が変わります。`);
+  el.innerHTML=msg.join(' ');
+}
+function heatColor(rate){ // rate 0-100
+  const t=Math.min(rate/25,1); // 25%+ = full
+  const r=Math.round(30+t*(34-30)),g=Math.round(41+t*(197-41)),b=Math.round(59+t*(94-59));
+  return `rgb(${r},${g},${b})`;
+}
+function renderHeat(){
+  const el=document.getElementById('heat');
+  // hours 8-19 (12 cols)
+  const H0=8,HN=12;
+  const agg={}; // hour -> {calls,appt}
+  rounds.forEach(r=>{const hh=r.hour??new Date(r.date).getHours();
+    agg[hh]=agg[hh]||{calls:0,appt:0}; agg[hh].calls+=r.calls; agg[hh].appt+=r.appt;});
+  let html='<div class="hlab">アポ率</div>';
+  for(let i=0;i<HN;i++){html+=`<div class="hlab" style="justify-content:center">${H0+i}時</div>`;}
+  html+='<div class="hlab">実績</div>';
+  for(let i=0;i<HN;i++){
+    const hh=H0+i, d=agg[hh];
+    if(d&&d.calls>0){const rate=Math.round(d.appt/d.calls*100);
+      html+=`<div class="hc" style="background:${heatColor(rate)}" title="${hh}時 アポ${d.appt}/コール${d.calls}">${rate}</div>`;
+    }else{html+=`<div class="hc" style="background:var(--panel2);color:var(--muted)">-</div>`;}
+  }
+  el.innerHTML=html;
+}
+function renderTable(rs){
+  const el=document.getElementById('roundTable');
+  if(rs.length===0){el.innerHTML='<div class="empty">記録がありません。「ラウンド入力」から追加してください。</div>';return;}
+  const p=(x,y)=>y>0?Math.round(x/y*100):0;
+  let h='<table><thead><tr><th>日時</th><th>ラウンド</th><th>コール</th><th>担当ヒット</th><th>クローズ</th><th>アポ</th><th>接触率</th><th>アポ率</th><th>メモ</th><th></th></tr></thead><tbody>';
+  [...rs].reverse().forEach(r=>{
+    const d=new Date(r.date);
+    const ds=`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+    h+=`<tr><td>${ds}</td><td style="text-align:left;color:var(--muted)">${r.round||'—'}</td>
+      <td>${r.calls}</td><td>${r.hits}</td><td>${r.close}</td>
+      <td style="color:var(--accent2);font-weight:700">${r.appt}</td>
+      <td>${p(r.hits,r.calls)}%</td><td>${p(r.appt,r.calls)}%</td>
+      <td style="text-align:left;color:var(--muted);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${(r.memo||'').replace(/"/g,'&quot;')}">${r.memo||'—'}</td>
+      <td style="white-space:nowrap"><button class="rowbtn" data-edit="${r.id}" title="編集">✎</button><button class="rowbtn" data-del="${r.id}" title="削除">🗑</button></td></tr>`;
+  });
+  h+='</tbody></table>';
+  el.innerHTML=h;
+}
+document.getElementById('roundTable').addEventListener('click',e=>{
+  const ed=e.target.dataset.edit, de=e.target.dataset.del;
+  if(ed)editRound(parseInt(ed,10));
+  if(de)deleteRound(parseInt(de,10));
+});
+document.getElementById('periodSeg').addEventListener('click',e=>{
+  if(!e.target.dataset.p)return;
+  period=e.target.dataset.p;
+  [...document.querySelectorAll('#periodSeg button')].forEach(b=>b.classList.toggle('active',b.dataset.p===period));
+  renderDash();
+});
+
+/* ============ data mgmt ============ */
+document.getElementById('exportJson').onclick=()=>{
+  const blob=new Blob([JSON.stringify({rounds,tags,audio:audioLib},null,2)],{type:'application/json'});
+  dl(blob,`tele-kpi-backup-${new Date().toISOString().slice(0,10)}.json`);
+};
+document.getElementById('exportCsv').onclick=()=>{
+  let csv='日時,ラウンド,コール,担当ヒット,クロージング,アポ,担当接触率%,アポ率%,メモ\n';
+  rounds.forEach(r=>{const d=new Date(r.date);const p=(x,y)=>y>0?Math.round(x/y*100):0;
+    csv+=`${d.toLocaleString('ja-JP')},"${(r.round||'').replace(/"/g,'""')}",${r.calls},${r.hits},${r.close},${r.appt},${p(r.hits,r.calls)},${p(r.appt,r.calls)},"${(r.memo||'').replace(/"/g,'""')}"\n`;});
+  dl(new Blob(['﻿'+csv],{type:'text/csv'}),`tele-kpi-${new Date().toISOString().slice(0,10)}.csv`);
+};
+function dl(blob,name){const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;a.click();URL.revokeObjectURL(u);}
+document.getElementById('importJson').onchange=e=>{
+  const f=e.target.files[0]; if(!f)return;
+  const rd=new FileReader();
+  rd.onload=()=>{try{const d=JSON.parse(rd.result);
+    if(d.rounds||d.audio){if(confirm('現在のデータに読み込んだデータを追加しますか?(OK=追加 / キャンセル=中止)')){
+      if(d.rounds){rounds=rounds.concat(d.rounds); save(LS_ROUNDS,rounds);}
+      if(d.audio){audioLib=audioLib.concat(d.audio); save(LS_AUDIO,audioLib); renderStats(); renderAudioList();}
+      if(d.tags){tags=d.tags;save(LS_TAGS,tags);renderObjTags();initTagEditor();}
+      renderDash();alert('読み込みました');}}
+    else alert('形式が不正です');
+  }catch(err){alert('読み込み失敗: '+err.message);}};
+  rd.readAsText(f); e.target.value='';
+};
+document.getElementById('clearAll').onclick=()=>{
+  if(confirm('本当に全データを削除しますか?この操作は元に戻せません。')){
+    rounds=[];save(LS_ROUNDS,rounds);renderDash();alert('削除しました');}
+};
+function initTagEditor(){document.getElementById('tagEditor').value=tags.join(', ');}
+document.getElementById('saveTags').onclick=()=>{
+  const v=document.getElementById('tagEditor').value.split(',').map(s=>s.trim()).filter(Boolean);
+  if(v.length){tags=v;save(LS_TAGS,tags);renderObjTags();alert('タグを保存しました');}
+};
+
+/* ============ audio analysis (Gemini) ============ */
+const LS_AUDIO='tk_audio';
+let audioLib=load(LS_AUDIO,[]);
+let lastResult=null;  // last analysis object
+
+function importAnalyses(){
+  const raw=document.getElementById('importIn').value.trim();
+  const st=document.getElementById('importStatus');
+  if(!raw){st.innerHTML='<span style="color:var(--danger)">JSONを貼り付けてください</span>';return;}
+  let json;
+  try{ json=JSON.parse(raw); }
+  catch(e){ const m=raw.match(/[\[{][\s\S]*[\]}]/);   // tolerate surrounding text/code fences
+    try{ json=JSON.parse(m?m[0]:raw); }catch(e2){ st.innerHTML='<span style="color:var(--danger)">JSONの形式が読み取れません</span>'; return; } }
+  const arr=Array.isArray(json)?json:[json];
+  let ok=0;
+  arr.forEach((item,i)=>{
+    if(!item||typeof item!=='object')return;
+    const {label,date,...rest}=item;
+    const result=(rest.result&&typeof rest.result==='object')?rest.result:rest;
+    if(!result.appointment_result&&!(result.objections||[]).length&&!result.summary)return;
+    audioLib.push({id:Date.now()+i, date:date?new Date(date).toISOString():new Date().toISOString(),
+      label:label||result.label||'無題', result});
+    lastResult=result; ok++;
+  });
+  if(ok===0){st.innerHTML='<span style="color:var(--danger)">取り込める分析が見つかりませんでした</span>';return;}
+  save(LS_AUDIO,audioLib);
+  document.getElementById('importIn').value='';
+  if(lastResult)renderAnalysis(lastResult);
+  renderStats(); renderAudioList();
+  st.innerHTML=`<b style="color:var(--accent2)">${ok}件を取り込みました。統計に反映しました。</b>`;
+}
+document.getElementById('importBtn').onclick=importAnalyses;
+function esc(s){return (s||'').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function badgeFor(rs){return rs==='獲得'?'<span class="badge win">アポ獲得 ✓</span>':rs==='不発'?'<span class="badge lose">不発</span>':'<span class="badge unk">結果不明</span>';}
+function renderAnalysis(o){
+  const card=document.getElementById('resultCard'); card.style.display='block';
+  const el=document.getElementById('analysisOut');
+  const badge=badgeFor(o.appointment_result||'不明');
+  const self=+o.talk_ratio_self||0, other=+o.talk_ratio_other||0;
+  let ratio='';
+  if(self+other>0){ratio=`<div class="blk"><h4>トーク比率(自分 : 相手)</h4>
+    <div class="ratio"><div class="self" style="width:${self}%">自分 ${self}%</div><div class="other" style="width:${other}%">相手 ${other}%</div></div>
+    ${self>60?'<div class="hint" style="margin-top:6px;color:var(--warn)">⚠ 自分が話しすぎ傾向。相手に話させて課題を引き出すと good。</div>':''}</div>`;}
+  const objs=(o.objections||[]).map(x=>{
+    const cls=x.effective==='効いた'?'eff-y':x.effective==='効かなかった'?'eff-n':'';
+    return `<div class="objrow"><b>${esc(x.type)}</b> ${x.effective?`<span class="${cls}">[${x.effective}]</span>`:''}
+      ${x.quote?`<br><span class="q">相手:「${esc(x.quote)}」</span>`:''}
+      ${x.rebuttal?`<br>切り返し:${esc(x.rebuttal)}`:''}</div>`;}).join('')||'<span class="hint">検出なし</span>';
+  const good=(o.good_points||[]).map(x=>`<li>${esc(x)}</li>`).join('')||'<li class="hint">—</li>';
+  const imp=(o.improvements||[]).map(x=>`<li>${esc(x)}</li>`).join('')||'<li class="hint">—</li>';
+  el.className='aresult';
+  el.innerHTML=`
+    <div class="blk"><h4>結果サマリー</h4><div style="margin-bottom:8px">${badge}</div>${esc(o.summary)}
+      ${o.appointment_reason?`<div style="margin-top:8px"><b style="color:var(--accent2)">${o.appointment_result==='獲得'?'アポの決め手':'主因'}:</b> ${esc(o.appointment_reason)}</div>`:''}</div>
+    ${ratio}
+    <div class="blk"><h4>出たアウト / 切り返し</h4>${objs}</div>
+    <div class="blk"><h4>✅ 良かった点</h4><ul>${good}</ul></div>
+    <div class="blk"><h4>🔧 改善アドバイス</h4><ul>${imp}</ul></div>`;
+}
+function renderStats(){
+  const el=document.getElementById('statsOut');
+  if(audioLib.length===0){el.innerHTML='<div class="empty">分析がまだありません。文字起こしを分析すると、ここに傾向が集計されます。</div>';return;}
+  const n=audioLib.length;
+  const won=audioLib.filter(r=>r.result.appointment_result==='獲得').length;
+  const rate=Math.round(won/n*100);
+  // objection frequency
+  const objCount={}, rebByType={}, reasons=[];
+  audioLib.forEach(r=>{
+    (r.result.objections||[]).forEach(o=>{
+      const t=(o.type||'その他').trim();
+      objCount[t]=(objCount[t]||0)+1;
+      if(o.effective==='効いた'&&o.rebuttal){ (rebByType[t]=rebByType[t]||[]).push(o.rebuttal); }
+    });
+    if(r.result.appointment_result==='獲得'&&r.result.appointment_reason) reasons.push({reason:r.result.appointment_reason,label:r.label});
+  });
+  const ranked=Object.entries(objCount).sort((a,b)=>b[1]-a[1]);
+  const maxc=ranked.length?ranked[0][1]:1;
+  const rankHtml=ranked.map(([t,c])=>`<div class="frow"><div class="lab" style="width:130px">${esc(t)}</div>
+    <div class="bar" style="width:${Math.max(c/maxc*100,6)}%;background:var(--danger)">${c}</div></div>`).join('')||'<span class="hint">—</span>';
+  const rebHtml=Object.entries(rebByType).map(([t,arr])=>
+    `<div style="margin-bottom:10px"><b>${esc(t)}</b><ul>${arr.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`).join('')
+    ||'<span class="hint">「効いた」切り返しがまだ記録されていません。</span>';
+  const reasonHtml=reasons.map(x=>`<li>${esc(x.reason)} <span class="hint">(${esc(x.label)})</span></li>`).join('')
+    ||'<span class="hint">アポ獲得の分析がまだありません。</span>';
+  el.className='aresult';
+  el.innerHTML=`
+    <div class="kpis" style="margin-bottom:14px">
+      <div class="kpi"><div class="l">分析した通話</div><div class="n">${n}<small>件</small></div></div>
+      <div class="kpi"><div class="l">アポ獲得</div><div class="n" style="color:var(--accent2)">${won}<small>件</small></div></div>
+      <div class="kpi"><div class="l">アポ獲得率</div><div class="n">${rate}<small>%</small></div></div>
+      <div class="kpi"><div class="l">アウト種類</div><div class="n">${ranked.length}<small>種</small></div></div>
+    </div>
+    <div class="blk"><h4>よくあるアウト ランキング</h4><div class="funnel">${rankHtml}</div></div>
+    <div class="blk"><h4>💪 効いた切り返し集(アウト別)</h4>${rebHtml}</div>
+    <div class="blk"><h4>🎯 アポ獲得の決め手</h4><ul>${reasonHtml}</ul></div>`;
+}
+function renderAudioList(){
+  const el=document.getElementById('audioList');
+  if(audioLib.length===0){el.innerHTML='<div class="empty">まだ分析はありません。</div>';return;}
+  el.innerHTML=[...audioLib].reverse().map(r=>{
+    const d=new Date(r.date); const rs=r.result.appointment_result;
+    const col=rs==='獲得'?'var(--accent2)':rs==='不発'?'var(--danger)':'var(--muted)';
+    return `<div class="alistrow"><span class="win-dot" style="background:${col}"></span>
+      <div style="flex:1"><b>${esc(r.label)}</b> <span class="hint">${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}</span>
+      <div class="hint" style="max-width:520px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.result.summary)}</div></div>
+      <button class="rowbtn" data-aview="${r.id}">開く</button><button class="rowbtn" data-adel="${r.id}">🗑</button></div>`;
+  }).join('');
+}
+document.getElementById('audioList').addEventListener('click',e=>{
+  const v=e.target.dataset.aview, d=e.target.dataset.adel;
+  if(v){const r=audioLib.find(x=>x.id==v); if(r){lastResult=r.result;renderAnalysis(r.result);window.scrollTo({top:0,behavior:'smooth'});}}
+  if(d){if(confirm('この分析を削除しますか?')){audioLib=audioLib.filter(x=>x.id!=d);save(LS_AUDIO,audioLib);renderAudioList();renderStats();}}
+});
+document.getElementById('toRoundMemo').onclick=()=>{
+  if(!lastResult)return;
+  const imp=(lastResult.improvements||[]).map(x=>'・'+x).join('\n');
+  const cur=document.getElementById('memo').value;
+  document.getElementById('memo').value=(cur?cur+'\n':'')+'【トーク分析より】\n'+imp;
+  document.querySelector('nav button[data-view="round"]').click();
+  window.scrollTo({top:0,behavior:'smooth'});
+};
+
+/* ============ nav ============ */
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  const v=b.dataset.view;
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));
+  document.querySelectorAll('.view').forEach(s=>s.classList.remove('active'));
+  document.getElementById('view-'+v).classList.add('active');
+  if(v==='dash')renderDash();
+  if(v==='audio'){renderAudioList();renderStats();}
+});
+
+/* ============ init ============ */
+document.getElementById('todayLabel').textContent=new Date().toLocaleDateString('ja-JP',{year:'numeric',month:'long',day:'numeric',weekday:'short'});
+renderNumGrid(); resetForm(); initTagEditor(); renderAudioList(); renderStats();
+</script>
+</body>
+</html>
